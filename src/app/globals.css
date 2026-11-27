@@ -1,0 +1,134 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 20% 99%;
+    --foreground: 24 10% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 24 10% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 24 10% 10%;
+    --primary: 24 10% 12%;
+    --primary-foreground: 40 20% 99%;
+    --secondary: 40 14% 95%;
+    --secondary-foreground: 24 10% 15%;
+    --muted: 40 14% 95%;
+    --muted-foreground: 25 6% 45%;
+    --accent: 40 16% 93%;
+    --accent-foreground: 24 10% 15%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 30 10% 89%;
+    --input: 30 10% 89%;
+    --ring: 24 10% 30%;
+    --radius: 0.75rem;
+    --sidebar-bg: hsl(40 20% 97%);
+    --sidebar-fg: hsl(24 10% 20%);
+    --font-sans: "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+      "Yu Gothic", sans-serif;
+  }
+
+  .dark {
+    --background: 24 10% 8%;
+    --foreground: 40 15% 94%;
+    --card: 24 8% 11%;
+    --card-foreground: 40 15% 94%;
+    --popover: 24 8% 11%;
+    --popover-foreground: 40 15% 94%;
+    --primary: 40 20% 96%;
+    --primary-foreground: 24 10% 10%;
+    --secondary: 24 6% 16%;
+    --secondary-foreground: 40 15% 92%;
+    --muted: 24 6% 16%;
+    --muted-foreground: 30 6% 62%;
+    --accent: 24 6% 19%;
+    --accent-foreground: 40 15% 92%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 30 6% 20%;
+    --input: 30 6% 22%;
+    --ring: 40 10% 60%;
+    --sidebar-bg: #171514;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "palt" 1;
+    overscroll-behavior-y: none;
+  }
+
+  /* iOS の入力ズーム防止 (16px 未満だとフォーカス時に拡大される) */
+  @supports (-webkit-touch-callout: none) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.15);
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .h-dvh {
+    height: 100dvh;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* ストリーミング中のカーソル */
+.streaming-cursor::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background-color: currentColor;
+  opacity: 0.5;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}

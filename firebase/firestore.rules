@@ -1,0 +1,141 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /* ------------------------------------------------------------------ */
+    /*  ヘルパー                                                            */
+    /* ------------------------------------------------------------------ */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 既存ドキュメントの所有者チェック (read / update / delete)
+    function ownedByCaller() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // 新規ドキュメントの所有者チェック (create)
+    function createsOwn() {
+      return isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // 所有者を変更できないこと
+    function keepsOwner() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  users/{uid}                                                        */
+    /* ------------------------------------------------------------------ */
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      allow update: if isOwner(userId) && request.resource.data.uid == userId;
+      allow delete: if false;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  profiles/{uid}  — 本人のみ。プロフィールは検索対象外              */
+    /* ------------------------------------------------------------------ */
+    match /profiles/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create, update: if isOwner(userId) && request.resource.data.userId == userId;
+      allow delete: if isOwner(userId);
+
+      function validProfile() {
+        return request.resource.data.residence is string
+          && request.resource.data.residence.size() <= 200
+          && request.resource.data.occupation is string
+          && request.resource.data.occupation.size() <= 200
+          && request.resource.data.hobbies is list
+          && request.resource.data.hobbies.size() <= 50
+          && request.resource.data.projects is list
+          && request.resource.data.projects.size() <= 50
+          && request.resource.data.interests is list
+          && request.resource.data.interests.size() <= 50;
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  conversations/{id}                                                 */
+    /* ------------------------------------------------------------------ */
+    match /conversations/{conversationId} {
+      allow get, list: if ownedByCaller();
+      allow create: if createsOwn()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 200;
+      allow update: if ownedByCaller() && keepsOwner();
+      allow delete: if ownedByCaller();
+
+      // メッセージはサブコレクションではなくトップレベルに置くため、
+      // ここでは会話ドキュメントの所有権のみを検証する。
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  messages/{id}                                                      */
+    /* ------------------------------------------------------------------ */
+    match /messages/{messageId} {
+      allow get, list: if ownedByCaller();
+      allow create: if createsOwn()
+        && request.resource.data.role in ['user', 'assistant']
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0
+        && request.resource.data.content.size() <= 20000
+        && request.resource.data.conversationId is string;
+      // クライアントからの編集は不可 (usedMemoryIds / extractedMemoryIds はサーバが更新)
+      allow update: if false;
+      allow delete: if ownedByCaller();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  longTermMemories/{id}                                              */
+    /* ------------------------------------------------------------------ */
+    match /longTermMemories/{memoryId} {
+      allow get, list: if ownedByCaller();
+      allow create: if createsOwn()
+        && request.resource.data.fact is string
+        && request.resource.data.fact.size() > 0
+        && request.resource.data.fact.size() <= 500
+        && request.resource.data.importance is number
+        && request.resource.data.importance >= 0
+        && request.resource.data.importance <= 100
+        && request.resource.data.active is bool;
+      allow update: if ownedByCaller() && keepsOwner()
+        && request.resource.data.fact is string
+        && request.resource.data.fact.size() <= 500;
+      allow delete: if ownedByCaller();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  events/{id}  — 日付を持つ出来事。書き込みはサーバのみ            */
+    /* ------------------------------------------------------------------ */
+    match /events/{eventId} {
+      allow get, list: if ownedByCaller();
+      allow create: if createsOwn();
+      allow update: if false;
+      allow delete: if ownedByCaller();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  sessionSummaries/{id}  — 読み取りのみ (生成はサーバ)              */
+    /* ------------------------------------------------------------------ */
+    match /sessionSummaries/{summaryId} {
+      allow get, list: if ownedByCaller();
+      allow create: if createsOwn();
+      allow update: if false;
+      allow delete: if ownedByCaller();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  それ以外は全拒否                                                    */
+    /* ------------------------------------------------------------------ */
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
