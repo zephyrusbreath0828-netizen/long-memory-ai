@@ -116,6 +116,8 @@ export interface Conversation {
   summarizedUpTo: number;
   lastMessageAt: FireTimestamp | null;
   createdAt: FireTimestamp | null;
+  /** ストーリーチャットUIで表示するか (未設定 = true) */
+  storyMode?: boolean;
 }
 
 /** messages/{id} */
@@ -129,6 +131,12 @@ export interface Message {
   usedMemoryIds: string[];
   /** この発言から抽出・保存された記憶の id */
   extractedMemoryIds: string[];
+  /** Story Mode: 話者 (キャラクター名)。v1.0 のメッセージには存在しない */
+  characterName?: string;
+  /** Story Mode: 情景描写 (最初の地の文) */
+  sceneDescription?: string;
+  /** このメッセージを生成した時点でストーリーモードだったか */
+  storyMode?: boolean;
   createdAt: FireTimestamp | null;
 }
 
@@ -144,6 +152,35 @@ export interface SessionSummary {
   fromMessageCount: number;
   toMessageCount: number;
   createdAt: FireTimestamp | null;
+}
+
+/**
+ * storySettings/{userId}
+ * ユーザーごとに1件。v1.1 で追加 (既存コレクションへの影響なし)
+ */
+export interface StorySettings {
+  userId: string;
+  scenarioName: string;
+  characterName: string;
+  backgroundImageUrl: string;
+  characterImageUrl: string;
+  updatedAt: FireTimestamp | null;
+}
+
+/** ストーリー本文の構成要素 */
+export type StorySegmentType = "narration" | "dialogue";
+
+export interface StorySegment {
+  type: StorySegmentType;
+  /** narration は地の文、dialogue は「」を含むセリフ */
+  text: string;
+}
+
+export interface ParsedStory {
+  characterName: string | null;
+  /** 最初の地の文 (情景描写) */
+  sceneDescription: string | null;
+  segments: StorySegment[];
 }
 
 /* -------------------------------------------------------------------------- */

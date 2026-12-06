@@ -8,6 +8,7 @@ import {
   Menu,
   MessageSquarePlus,
   Moon,
+  Settings2,
   Sparkles,
   Sun,
   UserRound,
@@ -201,6 +202,13 @@ function SidebarContent({
             <NavButton icon={<UserRound className="h-4 w-4" />} onClick={onOpenProfile}>
               プロフィール
             </NavButton>
+            <NavLink
+              href="/settings/story"
+              icon={<Settings2 className="h-4 w-4" />}
+              onNavigate={onNavigate}
+            >
+              ストーリー設定
+            </NavLink>
           </>
         ) : (
           <>
@@ -209,6 +217,9 @@ function SidebarContent({
             </NavLink>
             <NavLink href="/profile" icon={<UserRound className="h-4 w-4" />}>
               プロフィール
+            </NavLink>
+            <NavLink href="/settings/story" icon={<Settings2 className="h-4 w-4" />}>
+              ストーリー設定
             </NavLink>
           </>
         )}
@@ -231,14 +242,17 @@ function NavLink({
   href,
   icon,
   children,
+  onNavigate,
 }: {
   href: string;
   icon: React.ReactNode;
   children: React.ReactNode;
+  onNavigate?: () => void;
 }) {
   return (
     <Link
       href={href}
+      onClick={onNavigate}
       className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
     >
       {icon}

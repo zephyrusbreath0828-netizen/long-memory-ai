@@ -77,7 +77,7 @@ export default function LoginPage() {
           続行することで、本サービスの利用規約に同意したものとみなされます。
         </p>
         <p className="mt-8 text-center text-[10px] tracking-wide text-muted-foreground">
-          Version v1.0.0
+          Version v1.1.0
         </p>
       </div>
     </main>

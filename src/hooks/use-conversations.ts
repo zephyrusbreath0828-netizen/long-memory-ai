@@ -66,7 +66,10 @@ export function useConversations() {
     return () => unsubscribe();
   }, [user]);
 
-  const createConversation = async (firstMessage: string): Promise<string> => {
+  const createConversation = async (
+    firstMessage: string,
+    options?: { storyMode?: boolean },
+  ): Promise<string> => {
     if (!user) throw new Error("ログインが必要です。");
     const db = getDb();
     const { addDoc } = await import("firebase/firestore");
@@ -75,6 +78,8 @@ export function useConversations() {
       title: deriveTitle(firstMessage),
       messageCount: 0,
       summarizedUpTo: 0,
+      // v1.1: ストーリー表示 (既定 true)。既存ドキュメントには影響しない追加フィールド
+      storyMode: options?.storyMode ?? true,
       lastMessageAt: serverTimestamp(),
       createdAt: serverTimestamp(),
     });

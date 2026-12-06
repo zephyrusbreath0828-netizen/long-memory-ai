@@ -2,11 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 
 import { apiErrorResponse, ApiError, requireUser } from "@/lib/auth/server";
-import { buildContents, SYSTEM_PROMPT } from "@/lib/chat/prompt";
+import { buildContents, buildStorySystemPrompt, SYSTEM_PROMPT } from "@/lib/chat/prompt";
 import { adminDb, isAdminConfigured } from "@/lib/firebase/admin";
 import { CHAT_MODEL, gemini } from "@/lib/gemini/client";
 import { getLatestSummary, getProfile } from "@/lib/memory/summarize";
 import { retrieveRelevantMemories, touchMemories } from "@/lib/memory/search";
+import { parseStory } from "@/lib/story/parse";
+import { getStorySettings } from "@/lib/story/settings.server";
 import type { ChatRequestBody, Message, MessageRole } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -19,8 +21,11 @@ const RECENT_LIMIT = Number(process.env.RECENT_MESSAGE_LIMIT ?? 30);
  * body: { conversationId, messageId }
  *
  * クライアントが Firestore に書き込んだユーザー発言を起点に、
- * プロフィール → 長期記憶Top10 → 直近30メッセージ → 最新入力 の順で Gemini に渡し、
- * 応答を text/plain でストリーミングする。応答は Firestore に保存される。
+ *   プロフィール → 長期記憶Top10 → 直近30メッセージ → 最新入力
+ * の固定順序で Gemini に渡し、応答を text/plain でストリーミングする。
+ *
+ * v1.1: conversation.storyMode !== false のとき、ストーリー用システムプロンプトに切り替え、
+ *       保存時にキャラクター名 / 情景描写をメッセージへ付与する (既存フィールドは不変)。
  */
 export async function POST(req: NextRequest) {
   try {
@@ -44,6 +49,10 @@ export async function POST(req: NextRequest) {
       throw new ApiError(404, "conversation_not_found", "会話が見つかりません。");
     }
 
+    const convData = convSnap.data() ?? {};
+    // 既存会話 (storyMode 未設定) は v1.1 の既定に合わせてストーリー表示にする
+    const storyMode = convData.storyMode !== false;
+
     const msgSnap = await db.collection("messages").doc(messageId).get();
     const msgData = msgSnap.data();
     if (
@@ -60,11 +69,12 @@ export async function POST(req: NextRequest) {
       throw new ApiError(400, "empty_message", "メッセージが空です。");
     }
 
-    // 1〜3. プロフィール / 長期記憶 (検索→再ランキング) / 会話要約
-    const [profile, summary, retrieval] = await Promise.all([
+    // 1〜3. プロフィール / 長期記憶 (検索→再ランキング) / 会話要約 (+ ストーリー設定)
+    const [profile, summary, retrieval, storySettings] = await Promise.all([
       getProfile(user.uid),
       getLatestSummary(user.uid, conversationId),
       retrieveRelevantMemories(user.uid, latestInput),
+      storyMode ? getStorySettings(user.uid) : Promise.resolve(null),
     ]);
 
     // 4. 直近メッセージ (最新入力は別途末尾に付与)
@@ -85,7 +95,7 @@ export async function POST(req: NextRequest) {
       .reverse()
       .slice(-RECENT_LIMIT);
 
-    // 5. 最新入力を含めた contents を固定順序で構築
+    // 5. 最新入力を含めた contents を固定順序で構築 (v1.0 から変更なし)
     const contents = buildContents({
       profile,
       memories: retrieval.memories,
@@ -95,20 +105,21 @@ export async function POST(req: NextRequest) {
     });
 
     const usedMemoryIds = retrieval.memories.map((m) => m.id);
+    const systemInstruction =
+      storyMode && storySettings ? buildStorySystemPrompt(storySettings) : SYSTEM_PROMPT;
 
     const streamResult = await gemini().models.generateContentStream({
       model: CHAT_MODEL,
       contents,
       config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.85,
+        systemInstruction,
+        temperature: storyMode ? 0.95 : 0.85,
         topP: 0.95,
-        maxOutputTokens: 2048,
+        maxOutputTokens: storyMode ? 2048 : 2048,
       },
     });
 
     const encoder = new TextEncoder();
-    const dbRefs = { convRef, db };
 
     const readable = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -128,20 +139,33 @@ export async function POST(req: NextRequest) {
         } finally {
           try {
             if (fullText.trim()) {
-              const assistantRef = dbRefs.db.collection("messages").doc();
+              const trimmed = fullText.trim();
+              const parsed = storyMode
+                ? parseStory(trimmed, storySettings?.characterName)
+                : null;
+
+              const assistantRef = db.collection("messages").doc();
               await assistantRef.set({
                 userId: user.uid,
                 conversationId,
                 role: "assistant",
-                content: fullText.trim(),
+                content: trimmed,
                 usedMemoryIds,
                 extractedMemoryIds: [],
+                // v1.1 追加フィールド (v1.0 のメッセージには存在しない)
+                ...(parsed
+                  ? {
+                      storyMode: true,
+                      characterName: parsed.characterName ?? undefined,
+                      sceneDescription: parsed.sceneDescription ?? undefined,
+                    }
+                  : {}),
                 createdAt: FieldValue.serverTimestamp(),
               });
-              await dbRefs.db.collection("messages").doc(messageId).update({
+              await db.collection("messages").doc(messageId).update({
                 usedMemoryIds,
               });
-              await dbRefs.convRef.update({
+              await convRef.update({
                 messageCount: FieldValue.increment(1),
                 lastMessageAt: FieldValue.serverTimestamp(),
               });
@@ -165,6 +189,7 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "no-store, no-transform",
         "X-Accel-Buffering": "no",
         "X-Memory-Count": String(retrieval.memories.length),
+        "X-Story-Mode": storyMode ? "1" : "0",
       },
     });
   } catch (error) {

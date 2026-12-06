@@ -4,10 +4,11 @@
 Next.js 15 (App Router) / TypeScript / Tailwind CSS / shadcn/ui / Firebase / Gemini API で構成し、
 **PWA としてスマホのホーム画面にインストールして使える**ところまで実装しています。
 
-**Version v1.0.0**
+**Version v1.1.0** — Story Chat UI
 
-> v1 のスコープは **Googleログイン・チャット・長期記憶抽出・記憶編集・プロフィール管理** の5機能です。
-> キャラクター / シナリオ / 画像生成 / LINE連携 / 音声会話は実装していません（v2〜v5 の拡張ポイントとして設計）。
+> スコープは **Googleログイン・チャット・長期記憶抽出・記憶編集・プロフィール管理** の5機能です。
+> v1.1 でチャット画面を **ストーリーチャットUI**（背景画像 / キャラクター画像 / 地の文＋セリフ表示）へ刷新しました。
+> 画像生成・複数キャラクター・LINE連携・音声会話は実装していません（v2〜v5 の拡張ポイントとして設計）。
 
 ---
 
@@ -40,6 +41,8 @@ Next.js 15 (App Router) / TypeScript / Tailwind CSS / shadcn/ui / Firebase / Gem
 | セッション要約 | 50メッセージごとに要約・主要トピック・新規記憶を `sessionSummaries` に保存 |
 | PWA | manifest / Service Worker / オフライン対応 / ホーム画面追加 / standalone 起動 / 更新通知 |
 | モバイル最適化 | チャット全画面 + 会話一覧は左ドロワー、記憶・プロフィールは右ドロワー。PCは3カラム |
+| ストーリーチャット (v1.1) | シナリオ名 / キャラクター名ヘッダー、上部40%に背景＋キャラクター、地の文とセリフの分離表示 |
+| ストーリー設定 (v1.1) | `/settings/story` でシナリオ名・キャラクター名・背景/キャラクター画像URLを編集（`storySettings`） |
 
 ---
 
@@ -84,6 +87,8 @@ memoria/
 ├── docs/
 │   ├── ARCHITECTURE.md             # 開発者向け設計書
 │   ├── PWA.md                      # PWA / モバイル設計
+│   ├── STORY.md                    # v1.1 ストーリーチャット設計
+│   ├── CHANGELOG.md                # 変更履歴
 │   └── ROADMAP.md                  # v2〜v5 拡張計画
 ├── public/
 │   ├── manifest.json               # PWAマニフェスト
@@ -106,7 +111,8 @@ memoria/
 │   │   │   ├── chat/page.tsx       # 新規会話
 │   │   │   ├── chat/[conversationId]/page.tsx
 │   │   │   ├── memories/page.tsx   # 記憶編集
-│   │   │   └── profile/page.tsx    # プロフィール
+│   │   │   ├── profile/page.tsx    # プロフィール
+│   │   │   └── settings/story/page.tsx  # ストーリー設定 (v1.1)
 │   │   └── api/
 │   │       ├── chat/route.ts       # ストリーミング応答
 │   │       ├── memory/extract/route.ts
@@ -114,7 +120,7 @@ memoria/
 │   ├── components/
 │   │   ├── ui/                     # shadcn/ui プリミティブ (sheet 含む)
 │   │   ├── layout/                 # AppShell / 会話一覧 / ドロワー
-│   │   ├── chat/                   # チャットUI・メモリーサイドバー
+│   │   ├── chat/                   # チャットUI・ストーリー表示・メモリーサイドバー
 │   │   ├── memory/                 # 記憶一覧ビュー / 編集ダイアログ
 │   │   ├── profile/                # プロフィールビュー
 │   │   ├── pwa/                    # SW登録 / install prompt / 更新通知
@@ -124,6 +130,10 @@ memoria/
 │   │   ├── firebase/               # client.ts (公開) / admin.ts (サーバ) / user-docs.ts
 │   │   ├── auth/server.ts          # IDトークン検証
 │   │   ├── gemini/client.ts        # Geminiクライアント + JSONスキーマ
+│   │   ├── story/
+│   │   │   ├── defaults.ts         # 初期値 / URLサニタイズ
+│   │   │   ├── parse.ts            # 応答パーサ (地の文 / セリフ)
+│   │   │   └── settings.server.ts  # storySettings 読み込み
 │   │   ├── memory/
 │   │   │   ├── keywords.ts         # キーワード抽出 (+ローカルフォールバック)
 │   │   │   ├── search.ts           # 検索 → 再ランキング
@@ -255,6 +265,16 @@ npm run dev
 | `conversations` | 自動ID | `userId, title, messageCount, summarizedUpTo, lastMessageAt, createdAt` |
 | `messages` | 自動ID | `userId, conversationId, role, content, usedMemoryIds[], extractedMemoryIds[], createdAt` |
 | `sessionSummaries` | 自動ID | `userId, conversationId, summary, keyTopics[], generatedMemories[], fromMessageCount, toMessageCount, createdAt` |
+| `storySettings` | `uid` | **v1.1 追加** `userId, scenarioName, characterName, backgroundImageUrl, characterImageUrl, updatedAt` |
+
+### v1.1 で追加された任意フィールド（既存データはそのまま有効）
+
+| コレクション | フィールド | 説明 |
+| --- | --- | --- |
+| `conversations` | `storyMode?: boolean` | ストーリー表示か。未設定 = `true` |
+| `messages` | `storyMode?: boolean` | 生成時の表示モード |
+| `messages` | `characterName?: string` | 話者名 |
+| `messages` | `sceneDescription?: string` | 情景描写（最初の地の文） |
 
 ---
 

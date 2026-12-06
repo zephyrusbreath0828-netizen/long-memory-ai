@@ -122,6 +122,24 @@ service cloud.firestore {
     }
 
     /* ------------------------------------------------------------------ */
+    /*  storySettings/{uid}  — v1.1 追加。ユーザーごとに1件               */
+    /* ------------------------------------------------------------------ */
+    match /storySettings/{userId} {
+      allow get, list: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.userId == userId
+        && request.resource.data.scenarioName is string
+        && request.resource.data.scenarioName.size() <= 80
+        && request.resource.data.characterName is string
+        && request.resource.data.characterName.size() <= 40
+        && request.resource.data.backgroundImageUrl is string
+        && request.resource.data.backgroundImageUrl.size() <= 2048
+        && request.resource.data.characterImageUrl is string
+        && request.resource.data.characterImageUrl.size() <= 2048;
+      allow delete: if isOwner(userId);
+    }
+
+    /* ------------------------------------------------------------------ */
     /*  sessionSummaries/{id}  — 読み取りのみ (生成はサーバ)              */
     /* ------------------------------------------------------------------ */
     match /sessionSummaries/{summaryId} {

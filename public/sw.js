@@ -8,7 +8,7 @@
  *  - /api/* は一切キャッシュしない (AI応答・認証情報の誤配信を防ぐ)
  */
 
-const VERSION = "v1.0.0";
+const VERSION = "v1.1.0";
 const STATIC_CACHE = `memoria-static-${VERSION}`;
 const RUNTIME_CACHE = `memoria-runtime-${VERSION}`;
 const OFFLINE_URL = "/offline.html";

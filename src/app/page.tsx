@@ -70,7 +70,7 @@ export default function LandingPage() {
 
       <footer className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6 text-xs text-muted-foreground">
         <span>Memoria — Next.js 15 / Firebase / Gemini</span>
-        <span className="tabular-nums">Version v1.0.0</span>
+        <span className="tabular-nums">Version v1.1.0</span>
       </footer>
     </main>
   );
